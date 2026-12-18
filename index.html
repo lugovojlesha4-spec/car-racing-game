@@ -1,161 +1,264 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Гонки — мой гараж</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Автосимулятор</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101522;color:#f4f6fb;font:16px system-ui,Arial}
-header{padding:16px 20px;background:#171f30;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-h1{font-size:22px;margin:0}
-.wrap{max-width:1100px;margin:auto;padding:16px}
-.panel{background:#1a2437;border:1px solid #2b3952;border-radius:14px;padding:14px;margin-bottom:14px}
-.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-button,select{background:#263753;color:white;border:1px solid #435879;border-radius:9px;padding:10px 13px;font:inherit;cursor:pointer}
-#game{width:100%;height:auto;display:block;background:#263b32;border-radius:12px;border:2px solid #435879}
-.stats{display:flex;gap:20px;flex-wrap:wrap;font-weight:700}
-.garage{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-.car{padding:10px;text-align:left;background:#202e45;border-radius:10px;border:1px solid #40516d}
-.car small{display:block;color:#aab8cf;margin-top:3px}
-.hint{color:#c1cce0;font-size:14px;line-height:1.5}
+body{margin:0;overflow:hidden;background:#87ceeb;font-family:Arial}
+#ui{position:absolute;top:15px;left:15px;color:white;background:#111b;padding:15px;border-radius:12px}
+#speed{font-size:25px;font-weight:bold}
+select{padding:8px;margin-top:8px;border-radius:6px}
+#help{position:absolute;bottom:15px;left:15px;color:white;background:#111b;padding:12px;border-radius:10px}
 </style>
 </head>
 <body>
-<header><h1>🏁 Мои гонки</h1><div>Гараж: <b>17 вариантов</b></div></header>
-<main class="wrap">
-<section class="panel">
-<div class="controls">
-<label>Выбери машину: <select id="carSelect"></select></label>
-<button id="start">▶ Начать / продолжить</button>
-<button id="reset">↻ Заново</button>
+
+<div id="ui">
+<div>🏎️ 3D АВТОСИМУЛЯТОР</div>
+<div id="speed">0 км/ч</div>
+<select id="cars"></select>
+<div>Выбор машины</div>
 </div>
-<p class="hint">Управление: W / ↑ — газ · S / ↓ — тормоз · A / ← и D / → — поворот · Пробел — ручной тормоз · Shift — нитро. Объезжай другие машины и набирай очки!</p>
-</section>
-<section class="panel">
-<div class="stats">
-<span>Скорость: <b id="speed">0</b> км/ч</span>
-<span>Очки: <b id="score">0</b></span>
-<span>Нитро: <b id="nitro">100</b>%</span>
+
+<div id="help">
+WASD или стрелки — управление<br>
+Shift — ускорение<br>
+C — смена камеры
 </div>
-<canvas id="game" width="900" height="520"></canvas>
-</section>
-<section class="panel"><h2>🚘 Гараж</h2><div class="garage" id="garage"></div></section>
-</main>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script>
-const cars=[
-["Bugatti Chiron","Синяя"],
-["Lamborghini Aventador","Красная"],
-["Dodge Charger 1970","Чёрная"],
-["Ford Mustang","Классическая"],
-["Haval F7","Синяя"],
-["Волга ГАЗ-24","Классическая"],
-["Renault Logan","Синяя"],
-["BMW X6","Синяя"],
-["Toyota Land Cruiser Prado","Белая"],
-["Peugeot 308 первого поколения","Красная"],
-["Лада Веста","Цвет на выбор"],
-["Лада Нива классическая","Белая"],
-["Hyundai H-1 второго поколения","Цвет на выбор"],
-["Toyota Camry","Цвет на выбор"],
-["Lexus LX 570","Чёрная"],
-["Apple 1XG","Синяя"],
-["Apple 1XG","Красная"]
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,40,180);
+
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,500);
+camera.position.set(0,5,10);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x557755,2));
+
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(-10,20,10);
+sun.castShadow=true;
+scene.add(sun);
+
+function cube(w,h,d,color,x,y,z,parent=scene){
+ const m=new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),
+  new THREE.MeshStandardMaterial({color})
+ );
+ m.position.set(x,y,z);
+ m.castShadow=true;
+ m.receiveShadow=true;
+ parent.add(m);
+ return m;
+}
+
+// Земля
+cube(300,0.2,300,0x39843c,0,-0.2,0);
+
+// Дорога
+cube(12,0.1,300,0x333333,0,0,-80);
+
+// Разметка
+const lines=[];
+for(let z=-220;z<30;z+=12){
+ lines.push(cube(0.18,0.04,5,0xffffff,0,0.08,z));
+}
+
+// Город
+for(let side of [-1,1]){
+ for(let i=0;i<35;i++){
+  const h=5+Math.random()*18;
+  const b=cube(
+   5,h,5,
+   [0x999999,0xb7b7b7,0x777788,0xd1b38b][i%4],
+   side*(12+Math.random()*13),
+   h/2,
+   -i*9-10
+  );
+  b.userData.city=true;
+ }
+}
+
+// Список автомобилей
+const carNames=[
+"Bugatti Chiron",
+"Lamborghini Aventador",
+"Dodge Charger 1970",
+"Ford Mustang",
+"Haval F7",
+"Волга ГАЗ-24",
+"Renault Logan 2012",
+"BMW X6",
+"Toyota Land Cruiser Prado",
+"Peugeot 308",
+"Lada Vesta",
+"Lada Niva",
+"Hyundai H-1",
+"Toyota Camry",
+"Lexus LX 570",
+"Apple 1XG синяя",
+"Apple 1XG красная"
 ];
-const select=document.querySelector('#carSelect');
-const garage=document.querySelector('#garage');
-cars.forEach((c,i)=>{
- let o=document.createElement('option');
+
+const colors=[
+0x176bff,0xdd1111,0x111111,0x2255aa,
+0x176bff,0xcccccc,0x176bff,0x176bff,
+0xffffff,0xdd1111,0xeeeeee,0xffffff,
+0xaaaaaa,0xeeeeee,0x111111,0x176bff,0xdd1111
+];
+
+const selector=document.getElementById("cars");
+
+carNames.forEach((name,i)=>{
+ const o=document.createElement("option");
  o.value=i;
- o.textContent=(i+1)+'. '+c[0]+' — '+c[1];
- select.append(o);
- let b=document.createElement('button');
- b.className='car';
- b.innerHTML='<b>'+(i+1)+'. '+c[0]+'</b><small>'+c[1]+'</small>';
- b.onclick=()=>{select.value=i;draw()};
- garage.append(b);
+ o.textContent=name;
+ selector.appendChild(o);
 });
-const canvas=document.querySelector('#game');
-const ctx=canvas.getContext('2d');
-let running=false,keys={},x=450,speed=0,score=0,nitro=100,traffic=[],last=0,roadOffset=0;
-function reset(){
- x=450;speed=0;score=0;nitro=100;traffic=[];roadOffset=0;
- document.querySelector('#score').textContent=0;
- draw();
-}
-function draw(){
- const w=canvas.width,h=canvas.height;
- ctx.clearRect(0,0,w,h);
- ctx.fillStyle='#31533b';ctx.fillRect(0,0,w,h);
- ctx.fillStyle='#333a47';ctx.fillRect(190,0,520,h);
- ctx.fillStyle='#e7e5d7';
- ctx.fillRect(202,0,5,h);ctx.fillRect(693,0,5,h);
- ctx.strokeStyle='#f6e8a4';ctx.lineWidth=5;
- ctx.setLineDash([35,28]);ctx.lineDashOffset=-roadOffset;
- ctx.beginPath();ctx.moveTo(450,0);ctx.lineTo(450,h);ctx.stroke();
- ctx.setLineDash([]);
- for(let t of traffic)carShape(t.x,t.y,'#e34d4d',.72);
- const i=+select.value;
- const color=i===15?'#2387ff':i===16?'#e83d45':
- i===0?'#167ee8':i===1?'#e33336':i===2?'#222':
- i===8?'#eee':i===9?'#d52b32':'#4d9bce';
- carShape(x,420,color,1);
-}
-function carShape(cx,cy,color,s=1){
- ctx.save();ctx.translate(cx,cy);ctx.scale(s,s);
- ctx.fillStyle='#111';
- ctx.fillRect(-24,-34,8,22);ctx.fillRect(16,-34,8,22);
- ctx.fillRect(-24,17,8,22);ctx.fillRect(16,17,8,22);
- ctx.fillStyle=color;ctx.beginPath();
- ctx.roundRect(-20,-42,40,84,9);ctx.fill();
- ctx.fillStyle='#17283b';ctx.beginPath();
- ctx.roundRect(-14,-27,28,21,5);ctx.fill();
- ctx.fillRect(-14,5,28,15);
- ctx.fillStyle='#fff4bf';
- ctx.fillRect(-16,-39,9,4);ctx.fillRect(7,-39,9,4);
- ctx.restore();
-}
-function frame(t){
- let dt=Math.min((t-last)/16||1,2);last=t;
- if(running){
-  if(keys.ArrowUp||keys.KeyW)speed=Math.min(190,speed+1.1*dt);
-  else speed=Math.max(0,speed-.35*dt);
-  if(keys.ArrowDown||keys.KeyS)speed=Math.max(0,speed-2*dt);
-  if(keys.Space)speed=Math.max(0,speed-2.8*dt);
-  if((keys.ShiftLeft||keys.ShiftRight)&&speed>15&&nitro>0){
-   speed=Math.min(240,speed+1.8*dt);
-   nitro=Math.max(0,nitro-.45*dt);
-  }else nitro=Math.min(100,nitro+.08*dt);
-  if(keys.ArrowLeft||keys.KeyA)x-=(2+speed*.035)*dt;
-  if(keys.ArrowRight||keys.KeyD)x+=(2+speed*.035)*dt;
-  x=Math.max(225,Math.min(675,x));
-  roadOffset+=speed*.18*dt;
-  score+=Math.round(speed*.015*dt);
-  if(Math.random()<.018*dt)traffic.push({x:285+Math.random()*330,y:-50});
-  traffic.forEach(a=>a.y+=(2+speed*.055)*dt);
-  traffic=traffic.filter(a=>a.y<580);
-  for(let a of traffic){
-   if(Math.abs(a.x-x)<35&&Math.abs(a.y-420)<60){
-    speed=0;score=Math.max(0,score-5);
-   }
+
+let car=new THREE.Group();
+scene.add(car);
+
+function makeCar(color){
+ car.clear();
+
+ const paint=new THREE.MeshStandardMaterial({
+  color,metalness:0.35,roughness:0.35
+ });
+
+ const glass=new THREE.MeshStandardMaterial({
+  color:0x182b3c,metalness:0.4,roughness:0.2
+ });
+
+ const body=new THREE.Mesh(
+  new THREE.BoxGeometry(2,0.65,4),paint
+ );
+ body.position.y=0.8;
+ body.castShadow=true;
+ car.add(body);
+
+ const top=new THREE.Mesh(
+  new THREE.BoxGeometry(1.55,0.65,1.9),paint
+ );
+ top.position.set(0,1.35,-0.25);
+ car.add(top);
+
+ const windows=new THREE.Mesh(
+  new THREE.BoxGeometry(1.58,0.48,1.65),glass
+ );
+ windows.position.set(0,1.38,-0.25);
+ car.add(windows);
+
+ for(let x of [-1,1]){
+  for(let z of [-1.3,1.3]){
+   const wheel=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42,0.42,0.25,24),
+    new THREE.MeshStandardMaterial({color:0x111111})
+   );
+   wheel.rotation.z=Math.PI/2;
+   wheel.position.set(x,0.45,z);
+   car.add(wheel);
   }
  }
- document.querySelector('#speed').textContent=Math.round(speed);
- document.querySelector('#score').textContent=score;
- document.querySelector('#nitro').textContent=Math.round(nitro);
- draw();
- requestAnimationFrame(frame);
+
+ for(let x of [-0.65,0.65]){
+  const lamp=new THREE.Mesh(
+   new THREE.BoxGeometry(0.35,0.18,0.08),
+   new THREE.MeshBasicMaterial({color:0xffffcc})
+  );
+  lamp.position.set(x,0.85,2.04);
+  car.add(lamp);
+ }
 }
-window.addEventListener('keydown',e=>{
- keys[e.code]=true;
- if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
+
+makeCar(colors[0]);
+
+selector.addEventListener("change",()=>{
+ makeCar(colors[Number(selector.value)]);
 });
-window.addEventListener('keyup',e=>keys[e.code]=false);
-document.querySelector('#start').onclick=()=>running=!running;
-document.querySelector('#reset').onclick=()=>{running=false;reset()};
-select.onchange=draw;
-reset();
-requestAnimationFrame(frame);
+
+car.position.set(0,0,3);
+
+// Управление
+const keys={};
+let speed=0;
+let cameraMode=false;
+let steer=0;
+
+addEventListener("keydown",e=>{
+ keys[e.key.toLowerCase()]=true;
+ if(e.key.toLowerCase()==="c") cameraMode=!cameraMode;
+});
+
+addEventListener("keyup",e=>{
+ keys[e.key.toLowerCase()]=false;
+});
+
+function animate(){
+ requestAnimationFrame(animate);
+
+ if(keys["w"]||keys["arrowup"]) speed+=0.012;
+ else speed-=0.006;
+
+ if(keys["s"]||keys["arrowdown"]) speed-=0.025;
+ if(keys["shift"]) speed+=0.02;
+
+ speed=Math.max(0,Math.min(speed,2.5));
+
+ if(keys["a"]||keys["arrowleft"]) steer+=0.035;
+ if(keys["d"]||keys["arrowright"]) steer-=0.035;
+
+ steer*=0.92;
+ car.rotation.y=steer;
+
+ car.position.x+=Math.sin(steer)*speed*0.7;
+ car.position.x=Math.max(-4.5,Math.min(4.5,car.position.x));
+
+ lines.forEach(line=>{
+  line.position.z+=speed*2;
+  if(line.position.z>12) line.position.z=-220;
+ });
+
+ scene.children.forEach(obj=>{
+  if(obj.userData.city){
+   obj.position.z+=speed*2;
+   if(obj.position.z>20) obj.position.z-=315;
+  }
+ });
+
+ if(cameraMode){
+  camera.position.set(car.position.x,2.2,car.position.z+0.3);
+  camera.lookAt(car.position.x+Math.sin(steer)*8,2,-30);
+ }else{
+  camera.position.lerp(
+   new THREE.Vector3(car.position.x,5,car.position.z+10),0.08
+  );
+  camera.lookAt(car.position.x,1,-5);
+ }
+
+ document.getElementById("speed").textContent=
+  Math.round(speed*100)+" км/ч";
+
+ renderer.render(scene,camera);
+}
+
+animate();
+
+addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
 </script>
 </body>
 </html>
